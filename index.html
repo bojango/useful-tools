@@ -182,6 +182,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
         <option value="milk">Japanese milk bread</option>
         <option value="brioche">Brioche</option>
         <option value="cinnamon">Cinnamon buns</option>
+        <option value="doughnuts">Doughnuts</option>
       </select>
     </div>
 
@@ -333,6 +334,11 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
       desc:'Classic rich brioche: about 50% egg, 50% butter, 12% sugar and 9% water.',
       method:['Mix flour, egg, water, sugar, salt + yeast.','Knead until strong and elastic.','Add butter gradually, fully mixing each addition.','Mix until glossy and able to stretch thin.','Rest 1 hr; fold once.','Chill overnight.','Shape buns or loaf; proof until very puffy.','Bake at 190°C until deep golden.']
     },
+    doughnuts:{
+      mode:'doughnuts',qty:9,flour:375,milkMl:160,eggs:1,butter:50,yeast:7,saltTsp:.75,sugar:35,
+      desc:'Paul Hollywood’s doughnut dough (The Great British Bake Off), scaled from 9. For fractional eggs, beat and weigh out the required proportion. Extra flour for dusting and oil for greasing/frying are as needed. Dough weight is approximate.',
+      method:['Whisk the egg into warm milk.','Combine flour, softened butter, fast-action yeast, salt and sugar; gradually mix in the milk mixture.','Knead in the bowl for 4 min, then on a lightly floured surface for 10 min, until smooth and elastic.','Cover in a greased bowl and prove until doubled.','Knock back the dough, divide into equal portions and shape into balls.','Place on individual squares of baking paper, cover and prove until nearly doubled.','Deep-fry in small batches at 180°C for about 3 min per side, until golden.','Drain on kitchen paper and cool.']
+    },
     cinnamon:{
       mode:'rolls',rolls:8,types:['idy','ady','fresh'],def:'idy',
       yeastPct:{idy:1.85,ady:2.31,fresh:5.56},
@@ -398,6 +404,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
         const next = Math.min(max, Math.max(min, current + delta));
         target.value = Math.round(next*100)/100;
         if (['yorkshire','pancake','crepe'].includes(recipe().mode) && ['yorkQty','flour'].includes(target.id)) syncYorkshireBasisUI();
+        else if (target.id==='doughnutQty') calculate();
         else if (['balls','weight','rolls','khubzQty','naanQty'].includes(target.id)) renderIcon();
         updateModifiedBadge();
         saveLastState();
@@ -464,7 +471,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
     const key = $('#bread').value;
     let h = '';
     const portionMode=['yorkshire','pancake','crepe'].includes(r.mode);
-    $('#advancedDetails').classList.toggle('hidden', portionMode);
+    $('#advancedDetails').classList.toggle('hidden', portionMode || r.mode==='doughnuts');
     $('#calc').textContent=portionMode?'Calculate batter':'Calculate dough';
     if (portionMode) {
       const portionLabel=r.mode==='yorkshire'?'Yorkshire puddings':r.mode==='pancake'?'Pancakes':'Crêpes';
@@ -479,6 +486,8 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
       h += stepField('khubzQty','Khubz breads',r.qty,'qty',1,1,50);
     } else if (r.mode === 'naan') {
       h += stepField('naanQty','Naans',r.qty,'qty',1,1,50);
+    } else if (r.mode === 'doughnuts') {
+      h += stepField('doughnutQty','Doughnuts',r.qty,'qty',1,1,100);
     } else if (r.mode === 'rolls') {
       h += stepField('rolls','Cinnamon rolls',r.rolls,'qty',1,1,50);
     } else {
@@ -496,6 +505,11 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
       });
     }
     bindStepButtons($('#inputs'));
+    if (r.mode==='doughnuts') {
+      const input=$('#doughnutQty');
+      input.addEventListener('input',()=>{const n=Number(input.value); if(Number.isInteger(n)&&n>=1&&n<=100) calculate();});
+      input.addEventListener('change',()=>{input.value=doughnutCount();calculate();});
+    }
 
     if(portionMode){
       syncYorkshireBasisUI();
@@ -507,7 +521,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
 
   function renderAdvanced() {
     const r = recipe();
-    if (['yorkshire','pancake','crepe'].includes(r.mode)) { $('#advancedGrid').innerHTML=''; return; }
+    if (['yorkshire','pancake','crepe','doughnuts'].includes(r.mode)) { $('#advancedGrid').innerHTML=''; return; }
     const type = $('#type')?.value || r.def;
     let h = '';
 
@@ -649,6 +663,8 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
     return h + '</div>';
   }
 
+  function doughnutCount() { return Math.round(read('doughnutQty',recipe().qty,1,100)); }
+
   function renderIcon() {
     const k = $('#bread').value;
     const stage = $('#stage');
@@ -659,6 +675,11 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
       $('#visualTitle').textContent='DOUGH PORTIONS';
       $('#visualLabel').textContent=`${c} × ${fmt(w)} G`;
       stage.innerHTML=pairs(c,'ball');
+    } else if (k==='doughnuts') {
+      const c=doughnutCount();
+      $('#visualTitle').textContent='DOUGHNUTS';
+      $('#visualLabel').textContent=`${c} DOUGHNUT${c===1?'':'S'}`;
+      stage.innerHTML=pairs(c,'bun');
     } else if (k==='cinnamon') {
       const c=Math.round(read('rolls',8,1,50));
       $('#visualTitle').textContent='CINNAMON BUNS';
@@ -724,7 +745,23 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
     let rawDough = 0;
     let totalLabel = 'TOTAL';
 
-    if (key === 'yorkshire') {
+    if (key === 'doughnuts') {
+      const q=doughnutCount(), scale=q/r.qty;
+      $('#doughnutQty').value=q;
+      const f=r.flour*scale, milk=r.milkMl*scale, eggs=r.eggs*scale;
+      const butter=r.butter*scale, yeast=r.yeast*scale, salt=r.saltTsp*scale, sugar=r.sugar*scale;
+      addRow('Strong white flour','100%',f);
+      addRow('Warm milk','—',milk,'','ml');
+      addTextRow('Large egg','—',fmt(eggs)+(eggs===1?' egg':' eggs'),Number.isInteger(eggs)?'':'beat and measure proportion');
+      addRow('Unsalted butter',pct(r.butter/r.flour*100),butter,'room temperature');
+      addRow('Fast-action yeast',pct(r.yeast/r.flour*100),yeast);
+      addRow('Fine salt','—',salt,'','tsp');
+      addRow('Caster sugar',pct(r.sugar/r.flour*100),sugar);
+      rawDough=total=f+milk*1.03+eggs*55+butter+yeast+salt*6+sugar;
+      totalLabel='EST. DOUGH';
+      setYield(rawDough,`${q} doughnut${q===1?'':'s'} × ~${fmt(rawDough/q)} g`,0);
+      $('#foot').textContent=`${q} doughnut${q===1?'':'s'} // dough only`;
+    } else if (key === 'yorkshire') {
       syncYorkshireBasisUI();
       const f=read('flour',r.flour,1,5000);
       const q=read('yorkQty',r.qty,.1,100);
@@ -1036,6 +1073,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
     const neq=(a,b)=>Math.abs(Number(a)-Number(b))>0.0001;
     if(type!==r.def) return true;
     if(key==='pizza'&&(neq(read('balls',3),3)||neq(read('weight',310),310)||neq(read('hyd',r.hyd),r.hyd))) return true;
+    if(key==='doughnuts') return doughnutCount()!==r.qty;
     if(key==='cinnamon'&&neq(read('rolls',r.rolls),r.rolls)) return true;
     if(key==='khubz'&&neq(read('khubzQty',r.qty),r.qty)) return true;
     if(key==='naan'&&neq(read('naanQty',r.qty),r.qty)) return true;
@@ -1100,7 +1138,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
   }
 
   function captureCurrentSettings() {
-    const ids=['balls','weight','flour','hyd','rolls','khubzQty','naanQty','yorkBasis','yorkQty','type','salt','starter','starterHyd','yeastCalc','yeastPct','fermentHours','fermentTemp','oil'];
+    const ids=['balls','weight','flour','hyd','rolls','khubzQty','naanQty','doughnutQty','yorkBasis','yorkQty','type','salt','starter','starterHyd','yeastCalc','yeastPct','fermentHours','fermentTemp','oil'];
     const values={};
     ids.forEach(id=>{ const el=$('#'+id); if(el) values[id]=el.value; });
     if($('#oilOn')) values.oilOn=$('#oilOn').checked;
@@ -1110,6 +1148,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
   function defaultSavedName() {
     const breadName=$('#bread').selectedOptions[0].textContent;
     if($('#bread').value==='pizza') return `${breadName} ${fmt(read('hyd',recipe().hyd,40,100))}%`;
+    if($('#bread').value==='doughnuts') return `${breadName} × ${doughnutCount()}`;
     if($('#bread').value==='cinnamon') return `${breadName} × ${Math.round(read('rolls',recipe().rolls,1,50))}`;
     if($('#bread').value==='khubz') return `${breadName} × ${Math.round(read('khubzQty',recipe().qty,1,50))}`;
     if($('#bread').value==='naan') return `${breadName} × ${Math.round(read('naanQty',recipe().qty,1,50))}`;
@@ -1337,7 +1376,7 @@ input:focus,select:focus,button:focus-visible,summary:focus-visible{outline:2px 
     $('#status').textContent='Preset reset';
     window.setTimeout(()=>$('#status').textContent='',1400);
   });
-  $('#copyRecipe').addEventListener('click', copyRecipe);
+  $('#copyRecipe').addEventListener('click', () => { if(recipe().mode==='doughnuts') calculate(); copyRecipe(); });
   $('#saveRecipe').addEventListener('click', saveCurrentRecipe);
   $('#exportRecipes').addEventListener('click', exportSavedRecipes);
   $('#importRecipes').addEventListener('click',()=>$('#importFile').click());
